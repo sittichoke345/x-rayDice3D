@@ -1,0 +1,16 @@
+{
+  "appId": "com.xraydice3d.app",
+  "appName": "X-ray Dice 3D",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "url": "https://ais-pre-m2m3we5a4iqid7i44vk7gx-430547752141.asia-northeast1.run.app",
+    "cleartext": false,
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}
