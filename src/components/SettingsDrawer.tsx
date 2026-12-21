@@ -1,5 +1,15 @@
 import { useRef } from 'react';
-import { Download, Trash2, Upload, Volume2, VolumeX, X } from 'lucide-react';
+import {
+  Download,
+  RefreshCw,
+  RotateCcw,
+  Sun,
+  Trash2,
+  Upload,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   PALETTES,
@@ -11,6 +21,17 @@ import {
   type SourceMode,
 } from '../types/scanner';
 
+interface PWASettingsControlProps {
+  keepScreenAwake: boolean;
+  updateAvailable: boolean;
+  checkingUpdate: boolean;
+  clearingCache: boolean;
+  onToggleKeepScreenAwake: () => void;
+  onCheckForUpdate: () => void;
+  onApplyUpdate: () => void;
+  onClearOfflineCache: () => void;
+}
+
 interface SettingsDrawerProps {
   open: boolean;
   onClose: () => void;
@@ -18,6 +39,7 @@ interface SettingsDrawerProps {
   cameraPreset: CameraPreset;
   settings: ScannerSettings;
   snapshots: SavedSnapshot[];
+  pwa: PWASettingsControlProps;
   onSelectCamera: (preset: CameraPreset) => void;
   onUpdateSettings: (partial: Partial<ScannerSettings>) => void;
   onDownloadSnapshot: (snap: SavedSnapshot) => void;
@@ -46,6 +68,7 @@ export function SettingsDrawer({
   cameraPreset,
   settings,
   snapshots,
+  pwa,
   onSelectCamera,
   onUpdateSettings,
   onDownloadSnapshot,
@@ -351,8 +374,51 @@ export function SettingsDrawer({
             </div>
           </div>
 
-          {/* Mobile App Install Action */}
-          <div className="border-t border-white/8 pt-4">
+          {/* Mobile App / PWA Settings */}
+          <div className="border-t border-white/8 pt-4 space-y-2.5">
+            <p className="text-xs text-slate-400">การตั้งค่าแอปมือถือ (PWA)</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={pwa.onToggleKeepScreenAwake}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors whitespace-nowrap ${
+                  pwa.keepScreenAwake
+                    ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                    : 'border-white/12 bg-[#060f1f] text-slate-300 hover:text-white'
+                }`}
+              >
+                <Sun className="h-3.5 w-3.5" />
+                <span>หน้าจอสว่างค้างขณะสแกน</span>
+              </button>
+              <button
+                type="button"
+                onClick={pwa.updateAvailable ? pwa.onApplyUpdate : pwa.onCheckForUpdate}
+                disabled={pwa.checkingUpdate}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors whitespace-nowrap disabled:opacity-60 ${
+                  pwa.updateAvailable
+                    ? 'border-sky-400/60 bg-[#1d4ed8] text-white font-medium'
+                    : 'border-sky-400/25 bg-[#060f1f] text-sky-100 hover:border-sky-400/50'
+                }`}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${pwa.checkingUpdate ? 'animate-spin' : ''}`} />
+                <span>
+                  {pwa.updateAvailable
+                    ? 'อัปเดตเวอร์ชันใหม่'
+                    : pwa.checkingUpdate
+                      ? 'กำลังตรวจ...'
+                      : 'ตรวจอัปเดตแอป'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={pwa.onClearOfflineCache}
+                disabled={pwa.clearingCache}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-[#060f1f] px-3 py-1.5 text-xs text-slate-300 transition-colors hover:border-rose-400/40 hover:text-rose-200 whitespace-nowrap disabled:opacity-60"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>{pwa.clearingCache ? 'กำลังล้าง...' : 'ล้างแคชออฟไลน์'}</span>
+              </button>
+            </div>
             <PWAInstallButton variant="drawer" />
           </div>
         </div>

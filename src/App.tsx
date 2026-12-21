@@ -25,6 +25,7 @@ import { ScannerViewport, type ScannerViewportHandle } from './components/Scanne
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { WaveformStrip } from './components/WaveformStrip';
 import { SignalProcessor } from './engine/signalProcessor';
+import { usePWASettings } from './hooks/usePWASettings';
 import {
   PALETTES,
   type CameraPreset,
@@ -171,6 +172,25 @@ export default function App() {
     setToast(message);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  const pwa = usePWASettings(showToast);
+
+  // Handle PWA home-screen shortcut launch parameters (?action=settings / ?action=camera)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const action = params.get('action');
+    if (action === 'settings') {
+      setSettingsOpen(true);
+      params.delete('action');
+      const next = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${next ? `?${next}` : ''}`);
+    } else if (action === 'camera') {
+      cameraClosedManuallyRef.current = false;
+      params.delete('action');
+      const next = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${next ? `?${next}` : ''}`);
+    }
   }, []);
 
   useEffect(() => {
@@ -734,7 +754,7 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen w-full overflow-y-auto bg-[#050a14] text-slate-100"
+      className="safe-area-root min-h-screen w-full overflow-y-auto bg-[#050a14] text-slate-100"
       onDragOver={(e) => {
         e.preventDefault();
         if (!dragActive) setDragActive(true);
@@ -1211,6 +1231,16 @@ export default function App() {
         cameraPreset={cameraPreset}
         settings={settings}
         snapshots={snapshots}
+        pwa={{
+          keepScreenAwake: pwa.keepScreenAwake,
+          updateAvailable: pwa.updateAvailable,
+          checkingUpdate: pwa.checkingUpdate,
+          clearingCache: pwa.clearingCache,
+          onToggleKeepScreenAwake: pwa.toggleKeepScreenAwake,
+          onCheckForUpdate: () => void pwa.checkForUpdate(),
+          onApplyUpdate: () => void pwa.applyUpdate(),
+          onClearOfflineCache: () => void pwa.clearOfflineCache(),
+        }}
         onSelectCamera={setCameraPreset}
         onUpdateSettings={handleUpdateSettings}
         onDownloadSnapshot={handleDownloadSnapshot}
@@ -1357,6 +1387,19 @@ export default function App() {
       )}
 
       <OfflineIndicator />
+
+      {pwa.updateAvailable && (
+        <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2.5 rounded-xl border border-sky-400/45 bg-[#0e1e38] px-3.5 py-2 text-xs text-sky-100 shadow-lg whitespace-nowrap">
+          <span>มีเวอร์ชันใหม่ของแอป</span>
+          <button
+            type="button"
+            onClick={() => void pwa.applyUpdate()}
+            className="rounded-lg bg-[#1d4ed8] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#2563eb]"
+          >
+            อัปเดต
+          </button>
+        </div>
+      )}
 
       {toast && (
         <div

@@ -4,8 +4,11 @@ import App from './App.tsx';
 import './index.css';
 
 if ('serviceWorker' in navigator) {
-  registerSW({
+  const updateSW = registerSW({
     immediate: true,
+    onNeedRefresh() {
+      window.dispatchEvent(new CustomEvent('pwa-update-available', { detail: { updateSW } }));
+    },
     onRegisterError() {
       // Preview iframes or restricted contexts may block SW registration.
     },

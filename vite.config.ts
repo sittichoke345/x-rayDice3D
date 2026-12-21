@@ -28,10 +28,28 @@ export default defineConfig(() => {
           theme_color: '#050a14',
           background_color: '#050a14',
           display: 'standalone',
+          display_override: ['standalone', 'minimal-ui'],
           orientation: 'portrait',
           start_url: '/',
           scope: '/',
+          prefer_related_applications: false,
           categories: ['utilities', 'entertainment'],
+          shortcuts: [
+            {
+              name: 'สแกนด้วยกล้อง',
+              short_name: 'สแกนกล้อง',
+              description: 'เปิดกล้องสดเพื่อสแกนฝาไฮโลต้นแบบ',
+              url: '/?action=camera',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'ตั้งค่าแอป',
+              short_name: 'ตั้งค่า',
+              description: 'ปรับแต่งการสแกนและตั้งค่า PWA',
+              url: '/?action=settings',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',
