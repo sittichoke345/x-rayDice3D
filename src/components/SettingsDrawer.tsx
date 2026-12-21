@@ -102,6 +102,27 @@ export function SettingsDrawer({
         </div>
 
         <div className="mt-4 space-y-4">
+          {/* Dice count selector */}
+          <div>
+            <p className="mb-2 text-xs text-slate-400">จำนวนลูกเต๋า</p>
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#060f1f] p-1">
+              {([3, 2] as const).map((cnt) => (
+                <button
+                  key={cnt}
+                  type="button"
+                  onClick={() => onUpdateSettings({ diceCount: cnt })}
+                  className={`rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    settings.diceCount === cnt
+                      ? 'bg-[#2563eb] text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {cnt} ลูก
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Cup style & camera presets */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

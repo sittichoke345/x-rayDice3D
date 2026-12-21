@@ -550,17 +550,32 @@ export function createDiceCupScene(isSoftwareGl: boolean): DiceCupSceneHandle {
   // =========================================================================
   // STATE MACHINE: Idle / Shaking / Scanning / Done
   // =========================================================================
-  let phase: DiceScanStatus['phase'] = 'scanning';
+  let phase: DiceScanStatus['phase'] = 'idle';
   let phaseTime = 0;
   let scanProgress = 0;
   let scanned = false;
   let lockedCount = 0;
   let scanId = 0;
+  let activeCount: 2 | 3 = 3;
   let cupCurrentY = DISH_TOP_Y;
+
+  const REST_POSITIONS_2: [number, number][] = [
+    [-0.68, 0.08],
+    [0.68, -0.08],
+  ];
+
+  const computeTotal = () => {
+    let sum = 0;
+    for (let i = 0; i < activeCount; i++) {
+      sum += dieValues[i];
+    }
+    return sum;
+  };
 
   const statusObj: DiceScanStatus = {
     values: [...dieValues] as [number, number, number],
-    total: dieValues[0] + dieValues[1] + dieValues[2],
+    count: activeCount,
+    total: computeTotal(),
     phase,
     progress: 0,
     scanned,
@@ -584,11 +599,12 @@ export function createDiceCupScene(isSoftwareGl: boolean): DiceCupSceneHandle {
       statusObj.values[0] = dieValues[0];
       statusObj.values[1] = dieValues[1];
       statusObj.values[2] = dieValues[2];
-      statusObj.total = dieValues[0] + dieValues[1] + dieValues[2];
+      statusObj.count = activeCount;
+      statusObj.total = computeTotal();
       statusObj.phase = phase;
       statusObj.progress = scanProgress;
       statusObj.scanned = scanned;
-      statusObj.lockedCount = lockedCount;
+      statusObj.lockedCount = Math.min(lockedCount, activeCount);
       statusObj.scanId = scanId;
       return statusObj;
     },
@@ -618,6 +634,14 @@ export function createDiceCupScene(isSoftwareGl: boolean): DiceCupSceneHandle {
       palette: PaletteConfig,
     ) {
       const dt = Math.min(delta, 0.08);
+      activeCount = settings.diceCount === 2 ? 2 : 3;
+      const activePositions = activeCount === 2 ? REST_POSITIONS_2 : REST_POSITIONS;
+      diceNodes.forEach((d, idx) => {
+        d.group.visible = idx < activeCount;
+        if (idx >= activeCount) {
+          d.lockRing.visible = false;
+        }
+      });
       _lowColor.set(palette.lowHex);
       _midColor.set(palette.midHex);
       _highColor.set(palette.highHex);
@@ -675,15 +699,17 @@ export function createDiceCupScene(isSoftwareGl: boolean): DiceCupSceneHandle {
         shakeZ = Math.cos(phaseTime * 29) * 0.22 * envelope;
         shakeBounceY = Math.abs(Math.sin(phaseTime * 19)) * 0.28 * envelope;
 
-        // Tumble dice inside cup while shaking
+        // Tumble active dice inside cup while shaking
         diceNodes.forEach((d, idx) => {
+          if (idx >= activeCount) return;
+          const restPos = activePositions[idx];
           const hop = Math.abs(Math.sin(phaseTime * 14 + idx * 1.9)) * 0.92 * envelope;
           const ox = Math.sin(phaseTime * 11 + idx * 2.3) * 0.35 * envelope;
           const oz = Math.cos(phaseTime * 9 + idx * 1.7) * 0.35 * envelope;
           d.group.position.set(
-            REST_POSITIONS[idx][0] + ox + shakeX * 0.4,
+            restPos[0] + ox + shakeX * 0.4,
             DISH_TOP_Y + DIE_HALF + hop,
-            REST_POSITIONS[idx][1] + oz + shakeZ * 0.4,
+            restPos[1] + oz + shakeZ * 0.4,
           );
           d.group.rotation.set(
             phaseTime * (11 + idx * 2),
@@ -700,12 +726,14 @@ export function createDiceCupScene(isSoftwareGl: boolean): DiceCupSceneHandle {
           lockedCount = 0;
         }
       } else {
-        // Settle dice smoothly into exact target face-up orientation
+        // Settle active dice smoothly into exact target face-up orientation
         diceNodes.forEach((d, idx) => {
+          if (idx >= activeCount) return;
+          const restPos = activePositions[idx];
           const rot = FACE_TOP_ROTATIONS[dieValues[idx]];
-          const targetX = REST_POSITIONS[idx][0];
+          const targetX = restPos[0];
           const targetY = DISH_TOP_Y + DIE_HALF;
-          const targetZ = REST_POSITIONS[idx][1];
+          const targetZ = restPos[1];
 
           d.group.position.x = THREE.MathUtils.damp(d.group.position.x, targetX, 12, dt);
           d.group.position.y = THREE.MathUtils.damp(d.group.position.y, targetY, 12, dt);
@@ -745,9 +773,9 @@ export function createDiceCupScene(isSoftwareGl: boolean): DiceCupSceneHandle {
         scanRingGroup.visible = true;
         scanRingGroup.position.y = ySweep;
 
-        const thresholds = [0.38, 0.64, 0.90];
+        const thresholds = activeCount === 2 ? [0.45, 0.85] : [0.38, 0.64, 0.90];
         let nextLocked = 0;
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < activeCount; i++) {
           if (scanProgress >= thresholds[i]) {
             if (lockedCount <= i) {
               dieValues[i] = targetValues[i];
@@ -757,16 +785,16 @@ export function createDiceCupScene(isSoftwareGl: boolean): DiceCupSceneHandle {
         }
         lockedCount = nextLocked;
 
-        // Show target-lock rings around each die once locked
+        // Show target-lock rings around each active die once locked
         diceNodes.forEach((d, idx) => {
-          d.lockRing.visible = idx < lockedCount;
+          d.lockRing.visible = idx < activeCount && idx < lockedCount;
         });
 
         if (phaseTime >= scanDuration) {
-          dieValues[0] = targetValues[0];
-          dieValues[1] = targetValues[1];
-          dieValues[2] = targetValues[2];
-          lockedCount = 3;
+          for (let i = 0; i < activeCount; i++) {
+            dieValues[i] = targetValues[i];
+          }
+          lockedCount = activeCount;
           phase = 'done';
           scanProgress = 1;
           scanned = true;
@@ -778,8 +806,8 @@ export function createDiceCupScene(isSoftwareGl: boolean): DiceCupSceneHandle {
         if (settings.showScanBeam) {
           const gentle = 0.5 + 0.5 * Math.sin(elapsed * 1.15);
           scanRingGroup.position.y = 0.25 + gentle * 2.55;
-          diceNodes.forEach((d) => {
-            d.lockRing.visible = scanned && scanRingGroup.position.y < 1.05;
+          diceNodes.forEach((d, idx) => {
+            d.lockRing.visible = idx < activeCount && scanned && scanRingGroup.position.y < 1.05;
           });
         } else {
           diceNodes.forEach((d) => {

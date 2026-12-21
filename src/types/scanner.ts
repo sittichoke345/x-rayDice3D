@@ -14,11 +14,12 @@ export type DicePhase = 'idle' | 'shaking' | 'scanning' | 'done';
 
 export interface DiceScanStatus {
   values: [number, number, number];
+  count: 2 | 3;
   total: number;
   phase: DicePhase;
   progress: number; // 0..1 during scan
   scanned: boolean;
-  lockedCount: number; // 0..3 dice locked by the scan beam
+  lockedCount: number; // 0..count dice locked by the scan beam
   scanId: number; // increments every time a scan completes
 }
 
@@ -135,6 +136,7 @@ export interface ScannerSettings {
   depthChannel: DepthChannel;
   cupStyle: CupStyle;
   cupLifted: boolean;
+  diceCount: 2 | 3;
   autoScanOnLock: boolean;
   requireTargetMatch: boolean;
   objectFocusOnly: boolean;

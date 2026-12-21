@@ -57,8 +57,9 @@ const INITIAL_METRICS: LiveMetrics = {
   hasAudioSignal: true,
   dice: {
     values: [3, 5, 3],
+    count: 3,
     total: 11,
-    phase: 'scanning',
+    phase: 'idle',
     progress: 0,
     scanned: false,
     lockedCount: 0,
@@ -89,7 +90,8 @@ const INITIAL_SETTINGS: ScannerSettings = {
   depthChannel: 'combined',
   cupStyle: 'xray',
   cupLifted: false,
-  autoScanOnLock: true,
+  diceCount: 3,
+  autoScanOnLock: false,
   requireTargetMatch: true,
   objectFocusOnly: true,
   showWireframe: true,
@@ -148,7 +150,7 @@ export default function App() {
   const [targetMatch, setTargetMatch] = useState<TargetMatchState>(INITIAL_TARGET_MATCH);
   const [snapshots, setSnapshots] = useState<SavedSnapshot[]>(loadSavedSnapshots);
   const [diceHistory, setDiceHistory] = useState<
-    Array<{ id: number; values: [number, number, number]; total: number }>
+    Array<{ id: number; values: number[]; total: number }>
   >([]);
   const [shuffleFaces, setShuffleFaces] = useState<[number, number, number]>([2, 6, 4]);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -290,8 +292,9 @@ export default function App() {
 
   // Kinetic random dice face cycling while shaking or scanning unlocked dice
   const dice = metrics.dice;
+  const activeDiceCount = settings.diceCount;
   const isShuffling =
-    dice.phase === 'shaking' || (dice.phase === 'scanning' && dice.lockedCount < 3);
+    dice.phase === 'shaking' || (dice.phase === 'scanning' && dice.lockedCount < activeDiceCount);
 
   useEffect(() => {
     if (!isShuffling) return;
@@ -309,12 +312,15 @@ export default function App() {
   useEffect(() => {
     if (dice.phase === 'done' && dice.scanId > 0 && dice.scanId !== lastRecordedScanIdRef.current) {
       lastRecordedScanIdRef.current = dice.scanId;
+      const count = dice.count === 2 ? 2 : 3;
+      const vals = dice.values.slice(0, count);
+      const total = vals.reduce((acc, n) => acc + n, 0);
       setDiceHistory((prev) =>
         [
           {
             id: dice.scanId,
-            values: [dice.values[0], dice.values[1], dice.values[2]] as [number, number, number],
-            total: dice.total,
+            values: vals,
+            total,
           },
           ...prev,
         ].slice(0, 6),
@@ -611,13 +617,15 @@ export default function App() {
   );
 
   const handleScanDice = useCallback(() => {
-    if (settings.requireTargetMatch && !targetMatch.matched) {
-      if (source !== 'camera') {
-        void handleOpenCamera();
-      } else {
+    if (settings.requireTargetMatch) {
+      if (source === 'camera') {
         void verifyTargetObject(true, true);
+        return;
       }
-      return;
+      if (!targetMatch.matched) {
+        void handleOpenCamera();
+        return;
+      }
     }
     executeDiceScan();
   }, [
@@ -649,11 +657,12 @@ export default function App() {
     }
   }, [metrics.objectTrack.detected, settings.requireTargetMatch, source, targetMatch.status]);
 
-  // Periodically verify steady foreground objects in camera mode against the reference cup
+  // Only auto-verify steady foreground objects when the user explicitly enables autoScanOnLock
   useEffect(() => {
     if (
       source !== 'camera' ||
       !settings.requireTargetMatch ||
+      !settings.autoScanOnLock ||
       settings.paused ||
       targetMatch.matched ||
       targetMatch.status === 'checking' ||
@@ -670,6 +679,7 @@ export default function App() {
   }, [
     dice.phase,
     metrics.objectTrack,
+    settings.autoScanOnLock,
     settings.paused,
     settings.requireTargetMatch,
     source,
@@ -952,16 +962,38 @@ export default function App() {
             </div>
           </section>
 
-          {/* RIGHT / BOTTOM CARD: 3 Large Dice Result + Sum + Big Cobalt Scan Button */}
+          {/* RIGHT / BOTTOM CARD: 2 or 3 Large Dice Result + Sum + Big Cobalt Scan Button */}
           <section className="flex flex-col justify-between gap-4 rounded-2xl border border-sky-400/20 bg-[#0b1526] p-4 sm:p-5 lg:col-span-5 shadow-[0_18px_50px_rgba(0,0,0,0.42)]">
             <div className="space-y-4">
-              <h2 className="text-center text-sm font-medium tracking-wide text-sky-100/90">
-                ผลการสแกน
-              </h2>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-sm font-medium tracking-wide text-sky-100/90 whitespace-nowrap">
+                  ผลการสแกน
+                </h2>
+                <div
+                  role="group"
+                  aria-label="เลือกจำนวนลูกเต๋า"
+                  className="inline-flex items-center gap-1 rounded-lg border border-sky-400/20 bg-[#060f1f] p-0.5"
+                >
+                  {([3, 2] as const).map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => handleUpdateSettings({ diceCount: cnt })}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                        activeDiceCount === cnt
+                          ? 'bg-[#1d4ed8] text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {cnt} ลูก
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-              {/* 3 Large Crisp Ivory Dice Icons */}
-              <div className="flex items-start justify-center gap-4 sm:gap-5 py-1">
-                {[0, 1, 2].map((idx) => {
+              {/* 2 or 3 Large Crisp Ivory Dice Icons */}
+              <div className="flex items-start justify-center gap-5 sm:gap-6 py-1">
+                {Array.from({ length: activeDiceCount }, (_, idx) => {
                   const locked =
                     dice.phase === 'done' ||
                     (dice.phase === 'scanning' && idx < dice.lockedCount);
@@ -970,7 +1002,7 @@ export default function App() {
                     <div key={idx} className="flex flex-col items-center gap-2">
                       <DieFaceIcon
                         value={value}
-                        size={82}
+                        size={activeDiceCount === 2 ? 92 : 82}
                         locked={locked}
                         dimmed={!locked}
                         accentColor={dice.phase === 'scanning' && locked ? accent : undefined}
@@ -983,11 +1015,13 @@ export default function App() {
                 })}
               </div>
 
-              {/* Wide Total Sum Bar matching screenshot */}
+              {/* Wide Total Sum Bar */}
               <div className="flex items-center justify-center gap-3.5 rounded-xl border border-sky-400/22 bg-[#11203a] px-5 py-3.5">
                 <span className="text-sm font-medium text-sky-100/85">ผลรวมแต้ม</span>
                 <span className="font-mono-num text-3xl font-bold leading-none text-sky-300">
-                  {dice.phase === 'done' || dice.lockedCount === 3 ? dice.total : '–'}
+                  {dice.phase === 'done' || dice.lockedCount >= activeDiceCount
+                    ? dice.values.slice(0, activeDiceCount).reduce((acc, n) => acc + n, 0)
+                    : '–'}
                 </span>
               </div>
             </div>
@@ -1055,7 +1089,7 @@ export default function App() {
                       {targetMatch.reason ||
                         (source !== 'camera'
                           ? 'กดอนุญาตเปิดกล้อง หรือกดถ่ายรูปวัตถุต้นแบบ'
-                          : 'กดจับภาพหรือรอระบบตรวจอัตโนมัติ')}
+                          : 'กดปุ่มสแกนทุกครั้งเพื่อตรวจจับและสแกนลูกเต๋า')}
                     </p>
                   </div>
                 </div>
@@ -1072,10 +1106,8 @@ export default function App() {
                     : checking
                       ? 'กำลังตรวจสอบวัตถุ...'
                       : lockedByTarget && source !== 'camera'
-                        ? 'อนุญาตเปิดกล้องจับภาพ'
-                        : lockedByTarget
-                          ? 'จับภาพตรวจต้นแบบ'
-                          : 'สแกนลูกเต๋า';
+                        ? 'สแกน (เปิดกล้อง)'
+                        : 'สแกน';
 
                 return (
                   <button
@@ -1109,21 +1141,12 @@ export default function App() {
               })()}
 
               {/* Secondary Dice Controls */}
-              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-                <button
-                  type="button"
-                  onClick={handleScanDice}
-                  disabled={dice.phase === 'shaking' || targetMatch.status === 'checking'}
-                  className="inline-flex h-10 items-center justify-center gap-1 rounded-lg border border-sky-400/50 bg-[#143061] px-1.5 text-[11px] sm:text-xs font-semibold text-white transition-colors hover:bg-[#1d4ed8] disabled:opacity-50 whitespace-nowrap"
-                >
-                  <ScanLine className="h-3.5 w-3.5 shrink-0 text-sky-300" />
-                  <span>สแกน</span>
-                </button>
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={handleShakeDice}
                   disabled={dice.phase === 'shaking'}
-                  className="inline-flex h-10 items-center justify-center gap-1 rounded-lg border border-sky-400/18 bg-[#060f1f] px-1.5 text-[11px] sm:text-xs font-medium text-slate-200 transition-colors hover:border-sky-400/40 hover:text-white disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-sky-400/18 bg-[#060f1f] px-2 text-xs font-medium text-slate-200 transition-colors hover:border-sky-400/40 hover:text-white disabled:opacity-50 whitespace-nowrap"
                 >
                   <Dices className="h-3.5 w-3.5 shrink-0 text-sky-400" />
                   <span>เขย่าถ้วย</span>
@@ -1131,7 +1154,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleUpdateSettings({ cupLifted: !settings.cupLifted })}
-                  className={`inline-flex h-10 items-center justify-center rounded-lg border px-1.5 text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`inline-flex h-10 items-center justify-center rounded-lg border px-2 text-xs font-medium transition-colors whitespace-nowrap ${
                     settings.cupLifted
                       ? 'border-sky-400/60 bg-sky-500/18 text-sky-100'
                       : 'border-sky-400/18 bg-[#060f1f] text-slate-200 hover:border-sky-400/40 hover:text-white'
@@ -1142,7 +1165,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleUpdateSettings({ paused: !settings.paused })}
-                  className="inline-flex h-10 items-center justify-center gap-1 rounded-lg border border-sky-400/18 bg-[#060f1f] px-1.5 text-[11px] sm:text-xs font-medium text-slate-200 transition-colors hover:border-sky-400/40 hover:text-white whitespace-nowrap"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-sky-400/18 bg-[#060f1f] px-2 text-xs font-medium text-slate-200 transition-colors hover:border-sky-400/40 hover:text-white whitespace-nowrap"
                 >
                   {settings.paused ? (
                     <>
@@ -1210,9 +1233,9 @@ export default function App() {
                     {diceHistory.slice(0, 4).map((item, idx) => (
                       <span key={item.id} className="inline-flex items-center gap-1 whitespace-nowrap">
                         {idx > 0 && <span aria-hidden="true" className="mr-1.5 text-slate-600">/</span>}
-                        <DieFaceIcon value={item.values[0]} size={16} />
-                        <DieFaceIcon value={item.values[1]} size={16} />
-                        <DieFaceIcon value={item.values[2]} size={16} />
+                        {item.values.map((val, dIdx) => (
+                          <DieFaceIcon key={dIdx} value={val} size={16} />
+                        ))}
                         <span className="font-mono-num text-slate-300">({item.total})</span>
                       </span>
                     ))}
@@ -1304,6 +1327,9 @@ export default function App() {
                   smoothing: clampNum(s.smoothing, 0.1, 0.95, settings.smoothing),
                   ...(validPalette ? { palette: validPalette } : {}),
                   ...(validCupStyle ? { cupStyle: validCupStyle } : {}),
+                  ...(s.diceCount === 2 || s.diceCount === 3
+                    ? { diceCount: s.diceCount }
+                    : {}),
                   ...(typeof s.requireTargetMatch === 'boolean'
                     ? { requireTargetMatch: s.requireTargetMatch }
                     : {}),
@@ -1346,23 +1372,28 @@ export default function App() {
                   .map((item, i) => {
                     if (!item || typeof item !== 'object') return null;
                     const rec = item as Record<string, unknown>;
-                    if (!Array.isArray(rec.values) || rec.values.length !== 3) return null;
+                    if (
+                      !Array.isArray(rec.values) ||
+                      (rec.values.length !== 2 && rec.values.length !== 3)
+                    ) {
+                      return null;
+                    }
                     const vals = rec.values.map((n) =>
                       typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 6 ? n : null,
                     );
                     if (vals.some((n) => n === null)) return null;
-                    const tuple = vals as [number, number, number];
+                    const nums = vals as number[];
                     return {
-                      id: typeof rec.id === 'number' && Number.isFinite(rec.id) ? rec.id : Date.now() + i,
-                      values: tuple,
-                      total: tuple[0] + tuple[1] + tuple[2],
+                      id:
+                        typeof rec.id === 'number' && Number.isFinite(rec.id)
+                          ? rec.id
+                          : Date.now() + i,
+                      values: nums,
+                      total: nums.reduce((acc, n) => acc + n, 0),
                     };
                   })
                   .filter(
-                    (
-                      x,
-                    ): x is { id: number; values: [number, number, number]; total: number } =>
-                      x !== null,
+                    (x): x is { id: number; values: number[]; total: number } => x !== null,
                   )
                   .slice(0, 6);
                 setDiceHistory(cleanHistory);

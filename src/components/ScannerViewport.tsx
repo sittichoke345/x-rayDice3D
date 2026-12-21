@@ -349,6 +349,7 @@ export const ScannerViewport = forwardRef<ScannerViewportHandle, ScannerViewport
             ...frameData.metrics,
             dice: {
               values: [ds.values[0], ds.values[1], ds.values[2]],
+              count: ds.count,
               total: ds.total,
               phase: ds.phase,
               progress: ds.progress,

@@ -98,8 +98,9 @@ export class SignalProcessor {
     hasAudioSignal: true,
     dice: {
       values: [4, 5, 2],
+      count: 3,
       total: 11,
-      phase: 'scanning',
+      phase: 'idle',
       progress: 0,
       scanned: false,
       lockedCount: 0,
